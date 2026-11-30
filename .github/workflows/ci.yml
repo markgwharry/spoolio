@@ -110,7 +110,7 @@ jobs:
           arduino-cli lib install \
             "WiFiManager@2.0.17" \
             "ArduinoJson@6.21.5" \
-            "HX711@0.7.5" \
+            "HX711 Arduino Library@0.7.5" \
             "Adafruit GFX Library@1.11.11" \
             "Adafruit SH110X@2.1.11" \
             "Adafruit SSD1306@2.5.13" \

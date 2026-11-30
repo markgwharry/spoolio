@@ -30,6 +30,8 @@ bench-tested. See "Still to do" before slicing anything.
 - **Rollers**: printed tubes with a 608 bearing (8 x 22 x 7 mm) pressed into each end,
   four bearings in all. They run on printed 8 mm axle pins: the left pins sit in blind
   holes in the bookend, and the right pins push in through the lugs from outside.
+  A collar on each left pin and a loose spacer ring on each right pin bear on the
+  bearings' inner races, so a roller cannot slide sideways and rub.
 - **Fascia**: a plate in the console face for a 2.8 inch Cheap Yellow Display, which
   runs the existing display sketch and takes 5 V from the ESP32 board.
   `display = "oled13"` gives a faceplate for a 1.3 inch OLED instead.

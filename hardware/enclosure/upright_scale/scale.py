@@ -498,7 +498,8 @@ def axle_pin(p: Params, y: float, side: str) -> cq.Workplane:
     """Printed 8 mm pin a bearing runs on (print four: two "left", two "right").
 
     Left pins sit in the bookend's blind holes, with a collar that holds the bearing's
-    inner race off the bookend. Right pins push in through the lug from outside.
+    inner race off the bookend. Right pins push in through the lug from outside, so
+    they cannot carry a collar: `axle_spacer` does that job on the right.
     """
     x0, x1 = _roller_span(p)
     at = lambda x: cq.Workplane("YZ").workplane(offset=x).center(y, p.roller_z)
@@ -511,6 +512,19 @@ def axle_pin(p: Params, y: float, side: str) -> cq.Workplane:
     pin = pin.union(at(x1).circle(r).extrude(-p.bearing_w))
     head = at(p.lug_x0 + p.lug_t).circle(6.0).extrude(1.6)
     return pin.union(head)
+
+
+def axle_spacer(p: Params, y: float) -> cq.Workplane:
+    """Loose ring on a right-hand pin, between the lug and the bearing (print two).
+
+    It bears only on the bearing's inner race, as the collar on a left pin does, so the
+    roller cannot slide along its pins and rub on the lug.
+    """
+    _, x1 = _roller_span(p)
+    return (
+        cq.Workplane("YZ").workplane(offset=x1 + 0.1).center(y, p.roller_z)
+        .circle(5.5).circle(p.stub_d / 2 + 0.15).extrude(p.roller_gap - 0.2)
+    )
 
 
 def ghost_bearings(p: Params) -> cq.Workplane:
@@ -606,6 +620,8 @@ def parts(p: Params) -> dict[str, cq.Workplane]:
         "axle_pin_left_back": axle_pin(p, p.roller_y, "left"),
         "axle_pin_right_front": axle_pin(p, -p.roller_y, "right"),
         "axle_pin_right_back": axle_pin(p, p.roller_y, "right"),
+        "axle_spacer_front": axle_spacer(p, -p.roller_y),
+        "axle_spacer_back": axle_spacer(p, p.roller_y),
     }
 
 

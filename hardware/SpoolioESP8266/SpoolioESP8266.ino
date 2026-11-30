@@ -47,6 +47,7 @@
 #include <EEPROM.h>
 #include "HX711.h"
 #include "BambuTag.h"
+#include "ServerHost.h"
 
 struct TagInfo {
   String id;
@@ -97,27 +98,33 @@ void configureSpoolioTls(WiFiClientSecure& client) {
 
 // WiFi credentials managed by WiFiManager (stored in ESP flash automatically)
 // API key and device ID stored in EEPROM (configured via USB serial commands)
+// Server host stored in EEPROM (configured in the WiFi setup portal or via USB serial)
 
 // Minimum mass (in grams) that must be present on the scale for a read to count.
 const float MIN_WEIGHT_GRAMS = 100.0f;
 
 // ---- API configuration ----
-const char* api_host = "www.spoolio.co.uk";
-const int   api_port = 443;
-
 // EEPROM layout: [0-511: seen tags] [512-575: API key] [576-607: device ID]
+//                [608-671: server host]
 #define EEPROM_API_KEY_ADDR   512
 #define EEPROM_API_KEY_LEN    64
 #define EEPROM_DEVICE_ID_ADDR 576
 #define EEPROM_DEVICE_ID_LEN  32
-#define EEPROM_TOTAL_SIZE     608
+#define EEPROM_API_HOST_ADDR  608
+#define EEPROM_API_HOST_LEN   SERVER_HOST_LEN
+#define EEPROM_TOTAL_SIZE     672
 
 // Runtime config (loaded from EEPROM on boot, set via serial commands)
 char api_key[EEPROM_API_KEY_LEN] = "";
 char device_id[EEPROM_DEVICE_ID_LEN] = "unconfigured";
+// Server host as "host" or "host:port", always reached over HTTPS. Chosen at
+// boot by resolveServerHost() (see ServerHost.h for the defaults).
+char api_host[EEPROM_API_HOST_LEN] = DEFAULT_SERVER_HOST;
 
 // WiFiManager instance
 WiFiManager wifiManager;
+// Extra field on the WiFi setup page for the server host
+WiFiManagerParameter serverHostParam("server", "Server host", DEFAULT_SERVER_HOST, EEPROM_API_HOST_LEN - 1);
 
 // API Endpoints
 const char* weight_update_endpoint = "/api/hardware/weight-update";
@@ -605,6 +612,7 @@ void printBambuTag(const BambuTagInfo& tag) {
 // ---- API helpers ----
 void ledAnimate();
 void handleSerialCommands();
+bool setApiHost(const char* input);
 
 static bool postEvent(const char* eventType, const String& tagId, const String& message = String()) {
   if (!eventType || !eventType[0]) return false;
@@ -813,7 +821,8 @@ void handleSerialCommands() {
         Serial.println("  wifi_reset      Clear saved WiFi and restart");
         Serial.println("");
         Serial.println("Device Configuration:");
-        Serial.println("  api_key <key>   Set API key (from spoolio.co.uk)");
+        Serial.println("  api_host <host> Set server host (e.g. " DEFAULT_SERVER_HOST ")");
+        Serial.println("  api_key <key>   Set API key (from the server's Hardware page)");
         Serial.println("  device_id <id>  Set device identifier");
         Serial.println("  config          Show current configuration");
         Serial.println("");
@@ -850,6 +859,7 @@ void handleSerialCommands() {
         Serial.println("  1. Connect to WiFi network: Spoolio-Setup");
         Serial.println("  2. Open http://192.168.4.1 in browser");
         Serial.println("  3. Select your WiFi network and enter password");
+        Serial.println("     (the same page has the server host field)");
         oledMsg("WiFi Setup", "Connect to:", "Spoolio-Setup");
         ledBeginMode(LED_ORPHAN);
         wifiManager.setConfigPortalTimeout(300);  // 5 min timeout
@@ -872,6 +882,18 @@ void handleSerialCommands() {
       }
 
       // === Device Configuration Commands ===
+      if (cmd.startsWith("api_host ")) {
+        String host = cmdOriginal.substring(9);
+        if (setApiHost(host.c_str())) {
+          Serial.print("[Config] Server host set: "); Serial.println(api_host);
+          Serial.println("  The API key must be one issued by this server.");
+        } else {
+          Serial.println("Usage: api_host <host> or api_host <host:port>");
+          Serial.println("  The scale always connects over HTTPS. Example: api_host " DEFAULT_SERVER_HOST);
+        }
+        return;
+      }
+
       if (cmd.startsWith("api_key ")) {
         String key = cmdOriginal.substring(8);  // Use original case
         key.trim();
@@ -882,7 +904,7 @@ void handleSerialCommands() {
           Serial.println("...");
         } else {
           Serial.println("Usage: api_key <your-api-key>");
-          Serial.println("  Get your API key from the Hardware page at spoolio.co.uk");
+          Serial.print("  Get your API key from the Hardware page at "); Serial.println(api_host);
         }
         return;
       }
@@ -1289,6 +1311,60 @@ void saveDeviceIdToEeprom(const char* id) {
   EEPROM.commit();
   strncpy(device_id, id, EEPROM_DEVICE_ID_LEN);
   Serial.println("[Config] Device ID saved to EEPROM");
+}
+
+void saveApiHostToEeprom(const char* host) {
+  for (int i = 0; i < EEPROM_API_HOST_LEN; i++) {
+    EEPROM.write(EEPROM_API_HOST_ADDR + i, i < strlen(host) ? host[i] : 0);
+  }
+  EEPROM.commit();
+  Serial.println("[Config] Server host saved to EEPROM");
+}
+
+// Must run after loadApiKeyFromEeprom(): a scale that already has an API key
+// but no stored host was set up by firmware that always called the legacy host.
+void loadApiHostFromEeprom() {
+  char buf[EEPROM_API_HOST_LEN];
+  for (int i = 0; i < EEPROM_API_HOST_LEN; i++) {
+    buf[i] = EEPROM.read(EEPROM_API_HOST_ADDR + i);
+  }
+  ServerHostSource source = resolveServerHost(buf, strlen(api_key) > 0, api_host);
+  Serial.print("[Config] Server host: "); Serial.print(api_host);
+  if (source == SERVER_HOST_STORED) {
+    Serial.println("");
+    return;
+  }
+  if (source == SERVER_HOST_LEGACY) {
+    Serial.println(" (kept from the previous firmware; change with 'api_host <host>')");
+  } else {
+    Serial.println(" (default; change with 'api_host <host>')");
+  }
+  // Store the choice so that setting an API key later cannot change it.
+  saveApiHostToEeprom(api_host);
+}
+
+// Validates and stores a host typed by the user. Returns false, changing
+// nothing, when the input is not a usable host.
+bool setApiHost(const char* input) {
+  char host[EEPROM_API_HOST_LEN];
+  if (!normalizeServerHost(input, host)) return false;
+  if (strcmp(host, api_host) != 0) {
+    saveApiHostToEeprom(host);
+    strcpy(api_host, host);
+  }
+  serverHostParam.setValue(api_host, EEPROM_API_HOST_LEN - 1);
+  return true;
+}
+
+// Called by WiFiManager when the setup page is saved.
+void saveServerHostFromPortal() {
+  if (setApiHost(serverHostParam.getValue())) {
+    Serial.print("[Config] Server host from setup page: "); Serial.println(api_host);
+  } else {
+    Serial.print("[Config] Ignored unusable server host from setup page; keeping ");
+    Serial.println(api_host);
+    serverHostParam.setValue(api_host, EEPROM_API_HOST_LEN - 1);
+  }
 }
 bool seenHas(uint32_t h) {
   for (int i=0;i<SEEN_SLOTS;i++) {
@@ -1877,13 +1953,18 @@ void setup() {
   seenInit();
   loadApiKeyFromEeprom();
   loadDeviceIdFromEeprom();
+  loadApiHostFromEeprom();
+  serverHostParam.setValue(api_host, EEPROM_API_HOST_LEN - 1);
+  wifiManager.addParameter(&serverHostParam);
+  wifiManager.setSaveParamsCallback(saveServerHostFromPortal);
 
   // Check if device is configured
   if (strlen(api_key) == 0) {
     Serial.println("");
     Serial.println("*** DEVICE NOT CONFIGURED ***");
     Serial.println("Use these serial commands to set up:");
-    Serial.println("  api_key <your-key>    - Set API key from spoolio.co.uk");
+    Serial.println("  api_host <host>       - Set server host if not " DEFAULT_SERVER_HOST);
+    Serial.println("  api_key <your-key>    - Set API key from the server's Hardware page");
     Serial.println("  device_id <name>      - Set device identifier");
     Serial.println("");
     oledMsg("Setup Required", "Use USB serial", "Type 'help'");
@@ -2038,7 +2119,7 @@ void loop() {
     if (gBambuValid) {
       oledMsg("New Bambu spool", ti.material, "Add it in Spoolio");
     } else {
-      oledMsg("New spool", "Weight saved", "Register at spoolio.co.uk");
+      oledMsg("New spool", "Weight saved", "Register it in the app");
     }
     ledBeginMode(LED_ORPHAN);
     Serial.println("[WARN] Tag not registered - recorded as orphan");

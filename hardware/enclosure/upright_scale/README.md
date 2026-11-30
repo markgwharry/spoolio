@@ -9,11 +9,14 @@ bench-tested. See "Still to do" before slicing anything.
 
 ![Front view with a spool](renders/front_with_spool.png)
 ![Exploded view](renders/exploded.png)
+![Inside the base](renders/inside_base.png)
 
 ## How it works
 
-- **Base** (fixed): a tub holding the load cell's fixed end on a solid pedestal, the
-  controller, and a sloped console for the display. USB-C exits at the back.
+- **Base** (fixed): a tub holding the load cell's fixed end on a solid pedestal, an
+  ESP32 dev board and the HX711, and a sloped console for the display. The ESP32 sits
+  pins-up in a cradle with its USB socket at a slot in the back wall, so jumper wires
+  plug on from above. The base is deep enough that they stay clear of the platform.
 - **Platform** (weighed): a plate on the load cell's free end. It carries both rollers
   and the bookend, so everything the spool touches is weighed and the spool can lean on
   the bookend without spoiling the reading. A 2 mm shadow gap separates it from the base,
@@ -24,8 +27,9 @@ bench-tested. See "Still to do" before slicing anything.
   into the base.
 - **Rollers**: printed, with integral stub axles. One end sits in a blind hole in the
   bookend and the other drops into a U slot.
-- **Fascia**: a plate in the console face. `display = "cyd28"` suits a 2.8 inch Cheap
-  Yellow Display, and `"oled13"` suits a 1.3 inch OLED.
+- **Fascia**: a plate in the console face for a 2.8 inch Cheap Yellow Display, which
+  runs the existing display sketch and takes 5 V from the ESP32 board.
+  `display = "oled13"` gives a faceplate for a 1.3 inch OLED instead.
 
 ## Building the files
 
@@ -45,6 +49,8 @@ All dimensions are parameters in `Params` at the top of `scale.py`.
 | `reader_w`, `reader_h` | 43.5 x 41.5 mm | Your PN532 board. |
 | `cell_*` | 80 x 12.7 x 12.7 mm, M5 and M4 | Your load cell's size, hole positions and threads. |
 | `DISPLAYS` | see `scale.py` | Mounting hole spacing of your display board. |
+| `esp_l`, `esp_w` | 52 x 28.5 mm | Your ESP32 dev board. They vary a lot between makers. |
+| `amp_l`, `amp_w` | 34 x 21 mm | Your HX711 board. |
 
 ## Fixings
 
@@ -52,11 +58,13 @@ All dimensions are parameters in `Params` at the top of `scale.py`.
 - Bookend: two M3 screws up through the platform.
 - Fascia: two M3 self-tapping screws, one each side of the display.
 - Reader cover: two M2.5 self-tapping screws.
+- Board clips: one M3 self-tapping screw each. The boards hook under two corner posts
+  and the clip holds the other end.
 - Four 10 mm stick-on feet in the recesses under the base.
 
 ## Still to do
 
-- Mounts for the controller and the load cell amplifier inside the base, once the
-  boards are chosen.
+- Cable routing from the console to the boards, and a tidy way to anchor the load
+  cell's wires.
 - Cable strain relief at the USB slot.
 - Print orientation notes and a test print of the roller fit.

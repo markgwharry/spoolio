@@ -26,11 +26,14 @@ PARTS = {
     "reader_cover": (SEPIA, 1.0),
     "roller_front": (SEPIA, 1.0),
     "roller_back": (SEPIA, 1.0),
+    "board_clip_esp": (SEPIA, 1.0),
+    "board_clip_amp": (SEPIA, 1.0),
 }
 GHOSTS = {
     "ghost_spool": ((0.25, 0.25, 0.26), 1.0),
     "ghost_filament": (OXBLOOD, 1.0),
     "ghost_load_cell": (STEEL, 1.0),
+    "ghost_boards": ((0.16, 0.36, 0.26), 1.0),
 }
 
 # name: (camera direction from the model, which actors to hide, explode offsets)
@@ -51,6 +54,11 @@ VIEWS = {
             "fascia": (0, -30, 25),
             "ghost_load_cell": (0, 0, 18),
         },
+    ),
+    "inside_base": (
+        (0.5, 1.2, 1.6),
+        ("ghost_spool", "ghost_filament", "platform", "bookend", "reader_cover", "roller_front", "roller_back"),
+        {},
     ),
 }
 

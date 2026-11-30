@@ -41,7 +41,7 @@ class Params:
     corner_r: float = 12.0
     wall: float = 3.0
     floor: float = 3.0
-    tub_h: float = 26.0             # top of the base walls
+    tub_h: float = 34.0             # top of the base walls; leaves room for jumper wires
     gap: float = 2.0                # shadow gap between base and platform
     plate_t: float = 4.0
 
@@ -49,11 +49,23 @@ class Params:
     console_front: float = -127.0
     console_lip: float = 8.0        # height of the front edge
     console_top_y: float = -79.5
-    console_h: float = 48.0
+    console_h: float = 54.0
     display: str = "cyd28"          # "cyd28" or "oled13"
     fascia_w: float = 104.0
     fascia_l: float = 56.0
     fascia_t: float = 2.4
+
+    # --- boards inside the base (length along Y, width along X) ---------
+    esp_l: float = 52.0             # ESP32 dev board: MEASURE yours
+    esp_w: float = 28.5
+    esp_lift: float = 6.0           # board sits pins-up, components towards the floor
+    esp_x: float = 36.0             # also the centre of the USB slot
+    amp_l: float = 34.0             # HX711 board: MEASURE yours
+    amp_w: float = 21.0
+    amp_lift: float = 3.0
+    amp_x: float = -32.0
+    amp_y: float = 30.0
+    pcb_t: float = 1.6
 
     # --- load cell (5 kg bar, 80 x 12.7 x 12.7) ---------------------------
     cell_l: float = 80.0
@@ -257,10 +269,54 @@ def base(p: Params) -> cq.Workplane:
     for y in fixed:
         body = body.cut(_cbore_z(0, y, 0, p.cell_fixed_bolt, 9.5, p.floor + p.pedestal_h - 4, 30, up=True))
 
-    # USB-C slot in the back wall
+    # board cradles: the ESP32's USB socket faces the slot in the back wall
+    esp_y = p.tub_back - p.wall - 1.0 - p.esp_l / 2
+    body = _cradle(p, body, p.esp_x, esp_y, p.esp_l, p.esp_w, p.esp_lift)
+    body = _cradle(p, body, p.amp_x, p.amp_y, p.amp_l, p.amp_w, p.amp_lift)
     usb = cq.Workplane("XY").box(13, 10, 7.5).edges("|Y").fillet(3)
-    body = body.cut(usb.translate((p.body_w / 2 - 30, p.tub_back, p.floor + 8)))
+    body = body.cut(usb.translate((p.esp_x, p.tub_back, p.floor + p.esp_lift - 1.6)))
     return body
+
+
+def _clip_post(p: Params, cx, cy, l, lift):
+    return cx, cy - l / 2 - 5.0, p.floor + lift + p.pcb_t
+
+
+def _cradle(p: Params, body, cx, cy, l, w, lift):
+    """Four corner posts for a bare board. The +Y corners hook over the board; the -Y
+    end is held by a screwed clip, so the board goes in at an angle and drops flat."""
+    z_board = p.floor + lift
+    top = z_board + p.pcb_t + 1.5
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            post = (
+                cq.Workplane("XY").workplane(offset=p.floor - 0.01)
+                .center(cx + sx * (w / 2 + 0.5), cy + sy * (l / 2 + 0.5))
+                .rect(5, 5).extrude(top - p.floor)
+            )
+            body = body.union(post)
+    slack = 0.4
+    seat = cq.Workplane("XY").box(w + slack, l + slack, p.pcb_t + 0.3).translate((cx, cy, z_board + (p.pcb_t + 0.3) / 2))
+    body = body.cut(seat)
+    # open the -Y corners upwards so the board can drop in
+    drop = cq.Workplane("XY").box(w + slack, l / 2, 10).translate((cx, cy - l / 4, z_board + 5))
+    body = body.cut(drop)
+    px, py, pz = _clip_post(p, cx, cy, l, lift)
+    post = cq.Workplane("XY").workplane(offset=p.floor - 0.01).center(px, py).circle(3.5).extrude(pz - p.floor)
+    pilot = cq.Workplane("XY").workplane(offset=pz - 8).center(px, py).circle(1.25).extrude(9)
+    return body.union(post).cut(pilot)
+
+
+def board_clip(p: Params, which: str = "esp") -> cq.Workplane:
+    """Small screwed tab that holds the free end of a board down (print two)."""
+    if which == "esp":
+        cx, cy, l, lift = p.esp_x, p.tub_back - p.wall - 1.0 - p.esp_l / 2, p.esp_l, p.esp_lift
+    else:
+        cx, cy, l, lift = p.amp_x, p.amp_y, p.amp_l, p.amp_lift
+    px, py, pz = _clip_post(p, cx, cy, l, lift)
+    tab = cq.Workplane("XY").box(8, 13, 2.0).edges("|Z").fillet(2).translate((px, py + 2.5, pz + 1.0))
+    hole = cq.Workplane("XY").workplane(offset=pz - 1).center(px, py).circle(1.7).extrude(5)
+    return tab.cut(hole)
 
 
 def platform(p: Params) -> cq.Workplane:
@@ -479,6 +535,13 @@ def ghost_filament(p: Params) -> cq.Workplane:
     return cq.Workplane("YZ").workplane(offset=x0).center(0, p.hub_z).circle(88).circle(44).extrude(p.spool_w - 7)
 
 
+def ghost_boards(p: Params) -> cq.Workplane:
+    esp_y = p.tub_back - p.wall - 1.0 - p.esp_l / 2
+    esp = cq.Workplane("XY").box(p.esp_w, p.esp_l, p.pcb_t).translate((p.esp_x, esp_y, p.floor + p.esp_lift + p.pcb_t / 2))
+    amp = cq.Workplane("XY").box(p.amp_w, p.amp_l, p.pcb_t).translate((p.amp_x, p.amp_y, p.floor + p.amp_lift + p.pcb_t / 2))
+    return esp.union(amp)
+
+
 def ghost_cell(p: Params) -> cq.Workplane:
     return cq.Workplane("XY").box(p.cell_w, p.cell_l, p.cell_h).translate((0, 0, p.cell_z0 + p.cell_h / 2))
 
@@ -492,11 +555,13 @@ def parts(p: Params) -> dict[str, cq.Workplane]:
         "roller_front": roller(p, -p.roller_y),
         "roller_back": roller(p, p.roller_y),
         "fascia": fascia(p),
+        "board_clip_esp": board_clip(p, "esp"),
+        "board_clip_amp": board_clip(p, "amp"),
     }
 
 
 def ghosts(p: Params) -> dict[str, cq.Workplane]:
-    return {"spool": ghost_spool(p), "filament": ghost_filament(p), "load_cell": ghost_cell(p)}
+    return {"spool": ghost_spool(p), "filament": ghost_filament(p), "load_cell": ghost_cell(p), "boards": ghost_boards(p)}
 
 
 def main() -> None:

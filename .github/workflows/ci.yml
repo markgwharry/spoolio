@@ -86,3 +86,51 @@ jobs:
           done
           docker logs spoolio-smoke
           exit 1
+
+  firmware:
+    name: Compile scale firmware
+    runs-on: ubuntu-latest
+    env:
+      ESP8266_INDEX: https://arduino.esp8266.com/stable/package_esp8266com_index.json
+      PN532_COMMIT: e61296876c1c3e66ef67156562c71324b389f5fa
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up Arduino CLI
+        uses: arduino/setup-arduino-cli@b3cda96fddef6af6c56b4c5efb5c47e2357935db # v2.1.0
+        with:
+          version: "1.3.1"
+
+      - name: Install ESP8266 core and libraries
+        run: |
+          arduino-cli core update-index --additional-urls "$ESP8266_INDEX"
+          arduino-cli core install esp8266:esp8266@3.1.2 --additional-urls "$ESP8266_INDEX"
+          arduino-cli lib install \
+            "WiFiManager@2.0.17" \
+            "ArduinoJson@6.21.5" \
+            "HX711@0.7.5" \
+            "Adafruit GFX Library@1.11.11" \
+            "Adafruit SH110X@2.1.11" \
+            "Adafruit SSD1306@2.5.13" \
+            "Adafruit NeoPixel@1.12.3"
+          # The Seeed PN532 driver is not in the library index.
+          git init --quiet "$RUNNER_TEMP/pn532"
+          git -C "$RUNNER_TEMP/pn532" fetch --quiet --depth 1 \
+            https://github.com/Seeed-Studio/PN532.git "$PN532_COMMIT"
+          git -C "$RUNNER_TEMP/pn532" checkout --quiet FETCH_HEAD
+          libraries="$(arduino-cli config get directories.user)/libraries"
+          mkdir -p "$libraries"
+          cp -r "$RUNNER_TEMP/pn532/PN532" "$RUNNER_TEMP/pn532/PN532_I2C" "$libraries/"
+
+      - name: Compile with Bambu Lab tag reading
+        run: >-
+          arduino-cli compile --fqbn esp8266:esp8266:d1_mini
+          --warnings default hardware/SpoolioESP8266
+
+      - name: Compile without Bambu Lab tag reading
+        run: >-
+          arduino-cli compile --fqbn esp8266:esp8266:d1_mini
+          --build-property "compiler.cpp.extra_flags=-DENABLE_BAMBU_TAGS=0"
+          hardware/SpoolioESP8266

@@ -155,7 +155,108 @@ def test_lookup_and_weight_update_fall_back_to_chip_uid(
     with app.app_context():
         assert models.OrphanTag.query.count() == 0
         latest = models.HardwareEvent.query.filter_by(event_type="weight_update").one()
-        assert latest.nfc_tag_id == CHIP_UID
+        assert latest.nfc_tag_id == TRAY_UUID
+
+
+def test_decoded_tag_relinks_chip_uid_spool_to_tray_uuid(
+    app,
+    client,
+    user,
+    spool_factory,
+    hardware_device_factory,
+):
+    """The spool's second tag (another chip UID, same tray UUID) must find it."""
+    spool = spool_factory(user_id=user.id, nfc_tag_id=CHIP_UID)
+    device = hardware_device_factory(user_id=user.id)
+
+    first = client.post(
+        "/api/hardware/weight-update",
+        headers=device_headers(device),
+        json={
+            "nfc_tag_id": TRAY_UUID,
+            "fallback_tag_id": CHIP_UID,
+            "weight": 900.0,
+            "tag": BAMBU_TAG,
+        },
+    )
+    assert first.status_code == 200
+    assert first.get_json()["spool"]["nfc_tag_id"] == TRAY_UUID
+
+    other_side = client.post(
+        "/api/hardware/weight-update",
+        headers=device_headers(device),
+        json={
+            "nfc_tag_id": TRAY_UUID,
+            "fallback_tag_id": "0BADF00D",
+            "weight": 880.0,
+            "tag": {**BAMBU_TAG, "chip_uid": "0BADF00D"},
+        },
+    )
+    assert other_side.status_code == 200
+    assert other_side.get_json()["spool"]["id"] == spool.id
+
+    import models
+
+    with app.app_context():
+        assert models.OrphanTag.query.count() == 0
+
+
+def test_fallback_without_decoded_tag_keeps_existing_link(
+    client,
+    user,
+    spool_factory,
+    hardware_device_factory,
+):
+    spool_factory(user_id=user.id, nfc_tag_id=CHIP_UID)
+    device = hardware_device_factory(user_id=user.id)
+    response = client.post(
+        "/api/hardware/weight-update",
+        headers=device_headers(device),
+        json={"nfc_tag_id": TRAY_UUID, "fallback_tag_id": CHIP_UID, "weight": 900.0},
+    )
+    assert response.status_code == 200
+    assert response.get_json()["spool"]["nfc_tag_id"] == CHIP_UID
+
+
+def test_relink_never_takes_an_identifier_another_account_holds(
+    app,
+    client,
+    user,
+    user_factory,
+    spool_factory,
+    hardware_device_factory,
+):
+    other_user = user_factory(username="bob-relink", email="bob-relink@example.com")
+    spool_factory(user_id=user.id, nfc_tag_id=CHIP_UID)
+    other_device = hardware_device_factory(user_id=other_user.id)
+    device = hardware_device_factory(user_id=user.id)
+
+    # Another account's unlinked reading already holds the tray UUID.
+    recorded = client.post(
+        "/api/hardware/weight-update",
+        headers=device_headers(other_device),
+        json={"nfc_tag_id": TRAY_UUID, "weight": 500.0},
+    )
+    assert recorded.status_code == 404
+
+    response = client.post(
+        "/api/hardware/weight-update",
+        headers=device_headers(device),
+        json={
+            "nfc_tag_id": TRAY_UUID,
+            "fallback_tag_id": CHIP_UID,
+            "weight": 900.0,
+            "tag": BAMBU_TAG,
+        },
+    )
+    assert response.status_code == 200
+    assert response.get_json()["spool"]["nfc_tag_id"] == CHIP_UID
+
+    import models
+
+    with app.app_context():
+        orphan = models.OrphanTag.query.filter_by(nfc_tag_id=TRAY_UUID).one()
+        assert str(orphan.user_id) == str(other_user.id)
 
 
 def test_primary_identifier_wins_over_fallback(

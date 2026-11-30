@@ -167,6 +167,12 @@ same record, and a spool that was linked by chip UID keeps working. Lookups are
 always scoped to the device owner; a fallback never reaches another account's
 spool.
 
+When a weight update finds a spool through `fallback_tag_id` and carries a
+decoded `tag`, Spoolio re-links the spool to `nfc_tag_id`, so the spool's other
+tag finds it too. The response's `spool.nfc_tag_id` shows the identifier now in
+use. The link is left alone if the preferred identifier is already held by
+another spool or another account. Lookups and events never re-link.
+
 ## Failure and retry rules
 
 - `400`: fix the request; retrying it unchanged will not help.

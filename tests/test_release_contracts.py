@@ -28,6 +28,18 @@ def test_public_ci_tests_and_smoke_tests_without_host_credentials():
     assert 'scp ' not in workflow
 
 
+def test_ci_compiles_the_scale_firmware_with_pinned_inputs():
+    workflow = (REPO_ROOT / ".github/workflows/ci.yml").read_text()
+
+    assert 'arduino/setup-arduino-cli@b3cda96fddef6af6c56b4c5efb5c47e2357935db' in workflow
+    assert re.search(r'uses: arduino/[^@]+@v\d+', workflow) is None
+    assert 'esp8266:esp8266@3.1.2' in workflow
+    assert 'PN532_COMMIT: e61296876c1c3e66ef67156562c71324b389f5fa' in workflow
+    assert '--fqbn esp8266:esp8266:d1_mini' in workflow
+    assert 'hardware/SpoolioESP8266' in workflow
+    assert '-DENABLE_BAMBU_TAGS=0' in workflow
+
+
 def test_tagged_container_release_uses_ghcr_only():
     workflow = (REPO_ROOT / ".github/workflows/publish-container.yml").read_text()
 

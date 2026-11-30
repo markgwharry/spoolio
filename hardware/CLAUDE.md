@@ -3,6 +3,10 @@
 - **Canonical scale sketch: `SpoolioESP8266/SpoolioESP8266.ino`.** Wi-Fi comes from the
   WiFiManager captive portal. The device API key and device ID are stored in EEPROM and
   set over USB serial (`api_key <key>`, `device_id <id>`). All sketches use this auth model.
+- **Scale server host:** never hardcode it. It is set in the Wi-Fi portal or with
+  `api_host <host>`, stored in EEPROM, and resolved by `ServerHost.h`: stored value, else
+  `www.spoolio.co.uk` for a scale that already has an API key (Spoolio-era install), else
+  `filamentarium.app`. `tests/test_server_host_firmware.py` covers it.
 - **Canonical display sketch: `SpoolioCYDDisplay/SpoolioCYDDisplay.ino`.** These are the
   only maintained sketches. `README.md` covers building, provisioning and the physical
   smoke tests.

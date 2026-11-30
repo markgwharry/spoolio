@@ -20,8 +20,25 @@ simulator for heartbeat, identifier lookup, events, and weight updates.
 3. Enter `api_key <key>` and `device_id <device-id>`. Enter `config` to verify
    that both are set; the key is only shown as a short prefix.
 4. Join the `Spoolio-Setup` access point and open `http://192.168.4.1`, or enter
-   `wifi_ap` over serial, to choose the device's Wi-Fi network.
+   `wifi_ap` over serial, to choose the device's Wi-Fi network. The same page
+   has a **Server host** field.
 5. Use `status`, `i2cscan`, `tare`, and `weight` for the first bench checks.
+
+### Server host
+
+The scale calls the server named in its setup, always over HTTPS. A new scale
+defaults to `filamentarium.app`. For a self-hosted server, fill in **Server
+host** on the Wi-Fi setup page or enter `api_host <host>` (or
+`api_host <host:port>`) over serial; `config` shows the current value. The host
+is stored in EEPROM next to the API key, and the key must be one issued by that
+server. The server's certificate must chain to ISRG Root X1 (Let's Encrypt);
+plain `http://` hosts are refused.
+
+Upgrading a scale that was set up with earlier firmware changes nothing: it
+already holds an API key and no stored host, so it keeps calling
+`www.spoolio.co.uk` until you set another host. The rules live in
+`SpoolioESP8266/ServerHost.h`, which has no Arduino dependencies;
+`tests/test_server_host_firmware.py` compiles it on a desktop.
 
 For timestamped serial output, install `pyserial` and run
 `python hardware/serial_monitor.py <port>` from the repository root.

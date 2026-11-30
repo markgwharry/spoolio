@@ -730,17 +730,19 @@ def find_owned_spool_by_tag(user_id, *identifiers):
 
     Devices send their preferred identifier first (for Bambu Lab tags, the tray
     UUID shared by both tags on a spool) and may add the raw chip UID as a
-    fallback so spools linked by chip UID keep resolving.
+    fallback so spools linked by chip UID keep resolving. A spool re-linked to
+    a better identifier keeps its previous one as ``nfc_tag_alias``.
     """
-    for identifier in identifiers:
-        if not identifier:
-            continue
-        spool = models.FilamentSpool.query.filter_by(
-            nfc_tag_id=identifier,
-            user_id=user_id,
-        ).first()
-        if spool:
-            return spool
+    identifiers = [identifier for identifier in identifiers if identifier]
+    # A current link always wins over an alias kept from an earlier link.
+    for column in (models.FilamentSpool.nfc_tag_id, models.FilamentSpool.nfc_tag_alias):
+        for identifier in identifiers:
+            spool = models.FilamentSpool.query.filter(
+                column == identifier,
+                models.FilamentSpool.user_id == user_id,
+            ).first()
+            if spool:
+                return spool
     return None
 
 

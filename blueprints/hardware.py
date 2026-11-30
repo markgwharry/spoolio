@@ -264,6 +264,34 @@ def get_spool_by_nfc(nfc_tag_id):
     return jsonify(serialize_spool(spool))
 
 
+def _adopt_preferred_tag_id(spool, preferred_tag_id, tag_metadata):
+    """Re-link a spool found through its fallback to the device's preferred identifier.
+
+    A Bambu Lab spool carries two tags with different chip UIDs and one shared
+    tray UUID. A spool linked by one chip UID resolves through the fallback, but
+    its second tag would not. Once the device has decoded the tag and reports
+    the shared identifier, link the spool by that so either tag finds it.
+    """
+    if not tag_metadata or not preferred_tag_id or spool.nfc_tag_id == preferred_tag_id:
+        return False
+    if len(preferred_tag_id) > 100:
+        return False
+    # nfc_tag_id is unique across accounts; never take an identifier in use.
+    if models.FilamentSpool.query.filter_by(nfc_tag_id=preferred_tag_id).first():
+        return False
+    stale = models.OrphanTag.query.filter_by(nfc_tag_id=preferred_tag_id).first()
+    if stale:
+        if stale.user_id is None or str(stale.user_id) != str(spool.user_id):
+            return False
+        db.session.delete(stale)
+    previous_tag_id = spool.nfc_tag_id
+    spool.nfc_tag_id = preferred_tag_id
+    # Keep the chip UID findable: a scan whose sector read fails, or firmware
+    # built without tag decoding, still reports only that.
+    spool.nfc_tag_alias = previous_tag_id
+    return True
+
+
 @hardware_bp.route('/hardware/weight-update', methods=['POST'])
 @limiter.limit("30 per minute")
 @hardware_auth_required
@@ -293,6 +321,7 @@ def update_spool_weight():
 
     current_user_id = getattr(request.hardware_device, 'user_id', None)
     spool = find_owned_spool_by_tag(current_user_id, nfc_tag_id, fallback_tag_id)
+    preferred_tag_id = nfc_tag_id
     if spool:
         # Record events against the identifier the spool is actually linked by.
         nfc_tag_id = spool.nfc_tag_id
@@ -463,6 +492,9 @@ def update_spool_weight():
             db.session.add(evt)
         except Exception as e:
             current_app.logger.warning('Failed to log weight increase event: %s', e)
+
+    if _adopt_preferred_tag_id(spool, preferred_tag_id, tag_metadata):
+        nfc_tag_id = preferred_tag_id
 
     spool.weight_remaining = net_weight
     spool.hardware_last_update = utc_now_naive()

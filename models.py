@@ -247,6 +247,10 @@ class FilamentSpool(db.Model):
     barcode = db.Column(db.String(100), nullable=True, unique=True)
     serial_number = db.Column(db.String(100), nullable=True, unique=True)
     nfc_tag_id = db.Column(db.String(100), nullable=True, unique=True)
+    # The identifier this spool was linked by before a device reported a better
+    # one (a Bambu Lab chip UID, once the shared tray UUID is known). Lookups
+    # scoped to the owner still match it, so the old tag read keeps working.
+    nfc_tag_alias = db.Column(db.String(100), nullable=True)
     hardware_last_update = db.Column(db.DateTime, nullable=True)
     hardware_device_id = db.Column(
         db.Integer,
@@ -258,6 +262,14 @@ class FilamentSpool(db.Model):
     price = db.Column(db.Float, nullable=True)
     # Ensure spool history is removed when a spool is deleted
     history = db.relationship('SpoolHistory', backref='spool', lazy=True, cascade="all, delete-orphan")
+
+    @db.validates('nfc_tag_id')
+    def _drop_alias_when_relinked(self, key, value):
+        # An alias belongs to the link it was recorded with.
+        if value != self.nfc_tag_id:
+            self.nfc_tag_alias = None
+        return value
+
 
 class SpoolHistory(db.Model):
     id = db.Column(db.Integer, primary_key=True)

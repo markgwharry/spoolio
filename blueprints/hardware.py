@@ -284,7 +284,11 @@ def _adopt_preferred_tag_id(spool, preferred_tag_id, tag_metadata):
         if stale.user_id is None or str(stale.user_id) != str(spool.user_id):
             return False
         db.session.delete(stale)
+    previous_tag_id = spool.nfc_tag_id
     spool.nfc_tag_id = preferred_tag_id
+    # Keep the chip UID findable: a scan whose sector read fails, or firmware
+    # built without tag decoding, still reports only that.
+    spool.nfc_tag_alias = previous_tag_id
     return True
 
 

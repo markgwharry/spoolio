@@ -195,6 +195,18 @@ def test_decoded_tag_relinks_chip_uid_spool_to_tray_uuid(
     assert other_side.status_code == 200
     assert other_side.get_json()["spool"]["id"] == spool.id
 
+    # A scan that could not decode the tag reports the chip UID alone.
+    undecoded = client.post(
+        "/api/hardware/weight-update",
+        headers=device_headers(device),
+        json={"nfc_tag_id": CHIP_UID, "weight": 870.0},
+    )
+    assert undecoded.status_code == 200
+    assert undecoded.get_json()["spool"]["id"] == spool.id
+    assert undecoded.get_json()["spool"]["nfc_tag_id"] == TRAY_UUID
+    lookup = client.get(f"/api/hardware/spool/{CHIP_UID}", headers=device_headers(device))
+    assert lookup.get_json()["id"] == spool.id
+
     import models
 
     with app.app_context():
@@ -462,3 +474,45 @@ def test_create_spool_from_another_tenants_orphan_is_refused(
     with app.app_context():
         assert models.FilamentSpool.query.count() == 0
         assert models.OrphanTag.query.count() == 1
+
+
+def test_alias_is_owner_scoped_and_dropped_when_the_owner_relinks(
+    app,
+    client,
+    user,
+    user_factory,
+    spool_factory,
+    hardware_device_factory,
+):
+    spool = spool_factory(user_id=user.id, nfc_tag_id=CHIP_UID)
+    device = hardware_device_factory(user_id=user.id)
+    other_user = user_factory(username="bob-alias", email="bob-alias@example.com")
+    other_device = hardware_device_factory(user_id=other_user.id)
+    client.post(
+        "/api/hardware/weight-update",
+        headers=device_headers(device),
+        json={
+            "nfc_tag_id": TRAY_UUID,
+            "fallback_tag_id": CHIP_UID,
+            "weight": 900.0,
+            "tag": BAMBU_TAG,
+        },
+    )
+
+    foreign = client.get(
+        f"/api/hardware/spool/{CHIP_UID}", headers=device_headers(other_device)
+    )
+    assert foreign.status_code == 404
+
+    import models
+    from extensions import db
+
+    with app.app_context():
+        stored = db.session.get(models.FilamentSpool, spool.id)
+        assert stored.nfc_tag_alias == CHIP_UID
+        stored.nfc_tag_id = "04AABBCCDDEE80"
+        db.session.commit()
+        assert stored.nfc_tag_alias is None
+
+    gone = client.get(f"/api/hardware/spool/{CHIP_UID}", headers=device_headers(device))
+    assert gone.status_code == 404

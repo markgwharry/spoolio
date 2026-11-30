@@ -32,6 +32,8 @@ PARTS = {
     "axle_pin_left_back": (INK, 1.0),
     "axle_pin_right_front": (INK, 1.0),
     "axle_pin_right_back": (INK, 1.0),
+    "axle_spacer_front": (INK, 1.0),
+    "axle_spacer_back": (INK, 1.0),
 }
 GHOSTS = {
     "ghost_spool": ((0.25, 0.25, 0.26), 1.0),
@@ -63,6 +65,8 @@ VIEWS = {
             "axle_pin_left_back": (-18, 0, 80),
             "axle_pin_right_front": (22, 0, 80),
             "axle_pin_right_back": (22, 0, 80),
+            "axle_spacer_front": (10, 0, 80),
+            "axle_spacer_back": (10, 0, 80),
         },
     ),
     "inside_base": (

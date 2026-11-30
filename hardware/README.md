@@ -75,7 +75,7 @@ arduino-cli compile --fqbn esp32:esp32:esp32 hardware/SpoolioCYDDisplay
 CI compiles `SpoolioESP8266` for the D1 Mini on every pull request, with and
 without `ENABLE_BAMBU_TAGS`, using the library versions pinned in
 `.github/workflows/ci.yml`. The PN532 driver is the Seeed Studio library
-(`PN532` and `PN532_I2C` from <https://github.com/Seeed-Studio/PN532>), which
+(<https://github.com/Seeed-Studio/PN532>), which
 is not in the Arduino library index.
 
 Install the libraries included by each sketch before compiling. The ESP8266

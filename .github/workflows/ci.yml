@@ -107,22 +107,23 @@ jobs:
         run: |
           arduino-cli core update-index --additional-urls "$ESP8266_INDEX"
           arduino-cli core install esp8266:esp8266@3.1.2 --additional-urls "$ESP8266_INDEX"
-          arduino-cli lib install \
+          # --no-deps keeps every library at the version pinned here.
+          arduino-cli lib install --no-deps \
             "WiFiManager@2.0.17" \
             "ArduinoJson@6.21.5" \
             "HX711 Arduino Library@0.7.5" \
+            "Adafruit BusIO@1.17.4" \
             "Adafruit GFX Library@1.11.11" \
             "Adafruit SH110X@2.1.11" \
             "Adafruit SSD1306@2.5.13" \
             "Adafruit NeoPixel@1.12.3"
           # The Seeed PN532 driver is not in the library index.
-          git init --quiet "$RUNNER_TEMP/pn532"
-          git -C "$RUNNER_TEMP/pn532" fetch --quiet --depth 1 \
-            https://github.com/Seeed-Studio/PN532.git "$PN532_COMMIT"
-          git -C "$RUNNER_TEMP/pn532" checkout --quiet FETCH_HEAD
           libraries="$(arduino-cli config get directories.user)/libraries"
           mkdir -p "$libraries"
-          cp -r "$RUNNER_TEMP/pn532/PN532" "$RUNNER_TEMP/pn532/PN532_I2C" "$libraries/"
+          git init --quiet "$libraries/PN532"
+          git -C "$libraries/PN532" fetch --quiet --depth 1 \
+            https://github.com/Seeed-Studio/PN532.git "$PN532_COMMIT"
+          git -C "$libraries/PN532" checkout --quiet FETCH_HEAD
 
       - name: Compile with Bambu Lab tag reading
         run: >-

@@ -11,6 +11,8 @@ import json
 import math
 import re
 
+from bambu_colors import bambu_color_name
+
 TAG_FORMAT_PATTERN = re.compile(r'^[a-z0-9_-]{1,32}$')
 COLOR_HEX_PATTERN = re.compile(r'^#?([0-9A-Fa-f]{6})([0-9A-Fa-f]{2})?$')
 IDENTIFIER_PATTERN = re.compile(r'^[0-9A-Fa-f]{8,64}$')
@@ -148,9 +150,19 @@ def tag_suggestions(metadata):
     subtype = suggest_subtype(material, metadata.get('variant'))
     if subtype:
         suggestions['subtype'] = subtype
-    color_name = suggest_color_name(metadata.get('color_hex'))
+    # A Bambu Lab variant code names the exact product colour; the RGB value
+    # can only be matched to a coarse basic colour.
+    color_name = None
+    if metadata.get('format') == 'bambu':
+        color_name = bambu_color_name(metadata.get('variant_id'))
     if color_name:
         suggestions['color'] = color_name
+        suggestions['color_source'] = 'bambu_variant'
+    else:
+        color_name = suggest_color_name(metadata.get('color_hex'))
+        if color_name:
+            suggestions['color'] = color_name
+            suggestions['color_source'] = 'nearest_basic'
     if metadata.get('spool_weight'):
         suggestions['weight_start'] = metadata['spool_weight']
     if metadata.get('format') == 'bambu':

@@ -13,8 +13,8 @@ bench-tested. See "Still to do" before slicing anything.
 
 ## How it works
 
-- **Base** (fixed): a tub holding the load cell's fixed end on a solid pedestal, an
-  ESP32 dev board and the HX711, and a sloped console for the display. The ESP32 sits
+- **Base** (fixed): a tub holding the load cell's fixed end on a solid pedestal, a
+  Seeed XIAO ESP32-C6 and the HX711, and a sloped console for the display. The ESP32 sits
   pins-up in a cradle with its USB socket at a slot in the back wall, so jumper wires
   plug on from above. The base is deep enough that they stay clear of the platform.
 - **Platform** (weighed): a plate on the load cell's free end. It carries both rollers
@@ -23,10 +23,13 @@ bench-tested. See "Still to do" before slicing anything.
   and the base walls act as an overload stop.
 - **Bookend**: holds the PN532 behind a 1.2 mm window. The reader centre sits
   `tag_radius` below the hub axis; turn the spool until the tag passes the engraved ring.
+  On a Bambu spool the tag sits just outside the 87 mm cardboard core, about 56.5 mm
+  from the centre. Stick your own NFC tags at the same distance on other spools.
   The reader's wires run down a covered channel and must be left slack where they cross
   into the base.
-- **Rollers**: printed, with integral stub axles. One end sits in a blind hole in the
-  bookend and the other drops into a U slot.
+- **Rollers**: printed tubes with a 608 bearing (8 x 22 x 7 mm) pressed into each end,
+  four bearings in all. They run on printed 8 mm axle pins: the left pins sit in blind
+  holes in the bookend, and the right pins push in through the lugs from outside.
 - **Fascia**: a plate in the console face for a 2.8 inch Cheap Yellow Display, which
   runs the existing display sketch and takes 5 V from the ESP32 board.
   `display = "oled13"` gives a faceplate for a 1.3 inch OLED instead.
@@ -45,11 +48,12 @@ All dimensions are parameters in `Params` at the top of `scale.py`.
 
 | Parameter | Default | Check |
 | --- | --- | --- |
-| `tag_radius` | 40 mm | Distance from the hub axis to the tag, from a bench test with the reader held against a Bambu spool. The default is a placeholder. |
+| `tag_radius` | 56.5 mm | Distance from the hub axis to the tag. Measured on a Bambu spool with a ruler; the largest gap that still reads has not been tested. |
 | `reader_w`, `reader_h` | 43.5 x 41.5 mm | Your PN532 board. |
 | `cell_*` | 80 x 12.7 x 12.7 mm, M5 and M4 | Your load cell's size, hole positions and threads. |
-| `DISPLAYS` | see `scale.py` | Mounting hole spacing of your display board. |
-| `esp_l`, `esp_w` | 52 x 28.5 mm | Your ESP32 dev board. They vary a lot between makers. |
+| `DISPLAYS` | see `scale.py` | The `cyd28` values follow the LCDwiki drawing for the 2.8 inch ESP32-32E board. Check where the screen sits along your board. |
+| `esp_l`, `esp_w` | 21 x 17.8 mm | Seeed XIAO ESP32-C6. Change these for another board. |
+| `bearing_od`, `bearing_w`, `stub_d` | 22, 7, 8 mm | Your bearings, if they are not 608s. |
 | `amp_l`, `amp_w` | 34 x 21 mm | Your HX711 board. |
 
 ## Fixings
@@ -67,4 +71,5 @@ All dimensions are parameters in `Params` at the top of `scale.py`.
 - Cable routing from the console to the boards, and a tidy way to anchor the load
   cell's wires.
 - Cable strain relief at the USB slot.
-- Print orientation notes and a test print of the roller fit.
+- Print orientation notes, and a test print of the bearing pockets and axle pins to
+  tune the press fit.

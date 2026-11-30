@@ -28,12 +28,17 @@ PARTS = {
     "roller_back": (SEPIA, 1.0),
     "board_clip_esp": (SEPIA, 1.0),
     "board_clip_amp": (SEPIA, 1.0),
+    "axle_pin_left_front": (INK, 1.0),
+    "axle_pin_left_back": (INK, 1.0),
+    "axle_pin_right_front": (INK, 1.0),
+    "axle_pin_right_back": (INK, 1.0),
 }
 GHOSTS = {
     "ghost_spool": ((0.25, 0.25, 0.26), 1.0),
     "ghost_filament": (OXBLOOD, 1.0),
     "ghost_load_cell": (STEEL, 1.0),
     "ghost_boards": ((0.16, 0.36, 0.26), 1.0),
+    "ghost_bearings": (STEEL, 1.0),
 }
 
 # name: (camera direction from the model, which actors to hide, explode offsets)
@@ -53,6 +58,11 @@ VIEWS = {
             "roller_back": (0, 0, 80),
             "fascia": (0, -30, 25),
             "ghost_load_cell": (0, 0, 18),
+            "ghost_bearings": (0, 0, 80),
+            "axle_pin_left_front": (-18, 0, 80),
+            "axle_pin_left_back": (-18, 0, 80),
+            "axle_pin_right_front": (22, 0, 80),
+            "axle_pin_right_back": (22, 0, 80),
         },
     ),
     "inside_base": (

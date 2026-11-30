@@ -29,7 +29,7 @@ class Params:
     # --- spool and reader -------------------------------------------------
     spool_d: float = 200.0          # flange diameter the geometry is tuned for
     spool_w: float = 67.0           # only used for the ghost spool in renders
-    tag_radius: float = 40.0        # hub axis to tag centre: MEASURE on the bench
+    tag_radius: float = 56.5        # hub axis to tag centre: 87 mm core / 2 + 13 mm, as measured
     reader_w: float = 43.5          # PN532 board (Elechouse style 42.7 x 40.4) + slack
     reader_h: float = 41.5
     reader_window: float = 1.2      # plastic between antenna and spool side
@@ -56,8 +56,8 @@ class Params:
     fascia_t: float = 2.4
 
     # --- boards inside the base (length along Y, width along X) ---------
-    esp_l: float = 52.0             # ESP32 dev board: MEASURE yours
-    esp_w: float = 28.5
+    esp_l: float = 21.0             # Seeed XIAO ESP32-C6 (21 x 17.8 mm)
+    esp_w: float = 17.8
     esp_lift: float = 6.0           # board sits pins-up, components towards the floor
     esp_x: float = 36.0             # also the centre of the USB slot
     amp_l: float = 34.0             # HX711 board: MEASURE yours
@@ -78,11 +78,14 @@ class Params:
     pedestal_h: float = 6.0         # solid spacer under the fixed end
 
     # --- rollers ----------------------------------------------------------
-    roller_d: float = 26.0
+    roller_d: float = 28.0
     roller_y: float = 45.0          # +/- from centre
     roller_clear: float = 2.0       # roller to platform
-    stub_d: float = 8.0
-    stub_l: float = 5.5
+    stub_d: float = 8.0             # axle pins, to suit the bearing bore
+    stub_l: float = 5.5             # pin depth in the bookend
+    bearing_od: float = 22.0        # 608 bearing: 8 x 22 x 7
+    bearing_w: float = 7.0
+    roller_gap: float = 1.0         # roller end to its supports
     lug_t: float = 6.0
 
     # --- bookend ----------------------------------------------------------
@@ -360,7 +363,7 @@ def platform(p: Params) -> cq.Workplane:
     for y in live:
         plate = plate.cut(_cbore_z(0, y, p.plate_z1, p.cell_live_bolt, 8.0, 2.6, 30, up=False))
 
-    # right-hand roller lugs: U slots, the rollers drop in
+    # right-hand roller lugs: closed eyes, the axle pins push in from outside
     for sy in (-1, 1):
         y = sy * p.roller_y
         lug = (
@@ -373,18 +376,11 @@ def platform(p: Params) -> cq.Workplane:
             .finalize()
             .extrude(p.lug_t)
         )
-        slot = (
-            cq.Workplane("YZ")
-            .workplane(offset=p.lug_x0 - 1)
-            .center(y, p.roller_z)
-            .circle(p.stub_d / 2 + 0.25)
-            .extrude(p.lug_t + 2)
-            .union(
-                cq.Workplane("XY").box(p.lug_t + 2, p.stub_d + 0.5, 12)
-                .translate((p.lug_x0 + p.lug_t / 2, y, p.roller_z + 6))
-            )
+        eye = (
+            cq.Workplane("YZ").workplane(offset=p.lug_x0 - 1).center(y, p.roller_z)
+            .circle(p.stub_d / 2 + 0.15).extrude(p.lug_t + 2)
         )
-        plate = plate.union(lug).cut(slot)
+        plate = plate.union(lug).cut(eye)
 
     # bookend fixing: two M3 screws up through the plate, and a wire hole
     for y in (-p.cheek_foot + 14, p.cheek_foot - 14):
@@ -439,13 +435,13 @@ def bookend(p: Params) -> cq.Workplane:
     )
     body = body.cut(ring)
 
-    # blind holes for the left roller stubs
+    # blind holes for the left axle pins
     for sy in (-1, 1):
         hole = (
             cq.Workplane("YZ")
             .workplane(offset=p.cheek_x1 - p.stub_l - 0.5)
             .center(sy * p.roller_y, p.roller_z)
-            .circle(p.stub_d / 2 + 0.25)
+            .circle(p.stub_d / 2 + 0.1)
             .extrude(p.stub_l + 1)
         )
         body = body.cut(hole)
@@ -474,20 +470,69 @@ def reader_cover(p: Params) -> cq.Workplane:
     return cover
 
 
+def _roller_span(p: Params):
+    return p.cheek_x1 + p.roller_gap, p.lug_x0 - p.roller_gap
+
+
 def roller(p: Params, y: float) -> cq.Workplane:
-    x0 = p.cheek_x1 + 0.5
-    x1 = p.lug_x0 - 0.5
-    body = cq.Workplane("YZ").workplane(offset=x0).center(y, p.roller_z).circle(p.roller_d / 2).extrude(x1 - x0)
+    """Hollow roller with a 608 bearing pressed into each end. Print it standing up."""
+    x0, x1 = _roller_span(p)
+    at = lambda x: cq.Workplane("YZ").workplane(offset=x).center(y, p.roller_z)
+    body = at(x0).circle(p.roller_d / 2).extrude(x1 - x0)
     body = body.faces("<X or >X").chamfer(1.0)
-    left = cq.Workplane("YZ").workplane(offset=x0 - p.stub_l).center(y, p.roller_z).circle(p.stub_d / 2).extrude(p.stub_l + 0.01)
-    right = cq.Workplane("YZ").workplane(offset=x1 - 0.01).center(y, p.roller_z).circle(p.stub_d / 2).extrude(p.lug_t + 0.5)
-    return body.union(left).union(right)
+    bore_r = p.bearing_od / 2 - 3.0
+    body = body.cut(at(x0 - 1).circle(bore_r).extrude(x1 - x0 + 2))
+    pocket_r = p.bearing_od / 2 + 0.05
+    for x, sign in ((x0, 1), (x1, -1)):
+        pocket = at(x - sign * 0.01).circle(pocket_r).extrude(sign * (p.bearing_w + 0.01))
+        # 45 degree lead-out so the lower pocket prints without support
+        cone = (
+            at(x + sign * p.bearing_w).circle(pocket_r)
+            .workplane(offset=sign * (pocket_r - bore_r)).circle(bore_r).loft()
+        )
+        body = body.cut(pocket).cut(cone)
+    return body
+
+
+def axle_pin(p: Params, y: float, side: str) -> cq.Workplane:
+    """Printed 8 mm pin a bearing runs on (print four: two "left", two "right").
+
+    Left pins sit in the bookend's blind holes, with a collar that holds the bearing's
+    inner race off the bookend. Right pins push in through the lug from outside.
+    """
+    x0, x1 = _roller_span(p)
+    at = lambda x: cq.Workplane("YZ").workplane(offset=x).center(y, p.roller_z)
+    r = p.stub_d / 2 - 0.05
+    if side == "left":
+        pin = at(p.cheek_x1 - p.stub_l).circle(r).extrude(p.stub_l + p.roller_gap + p.bearing_w)
+        collar = at(p.cheek_x1).circle(5.5).extrude(p.roller_gap - 0.2)
+        return pin.union(collar)
+    pin = at(x1).circle(r).extrude(p.roller_gap + p.lug_t + 0.01)
+    pin = pin.union(at(x1).circle(r).extrude(-p.bearing_w))
+    head = at(p.lug_x0 + p.lug_t).circle(6.0).extrude(1.6)
+    return pin.union(head)
+
+
+def ghost_bearings(p: Params) -> cq.Workplane:
+    x0, x1 = _roller_span(p)
+    out = None
+    for y in (-p.roller_y, p.roller_y):
+        for x in (x0, x1 - p.bearing_w):
+            b = (
+                cq.Workplane("YZ").workplane(offset=x).center(y, p.roller_z)
+                .circle(p.bearing_od / 2).circle(p.stub_d / 2).extrude(p.bearing_w)
+            )
+            out = b if out is None else out.union(b)
+    return out
 
 
 #: display modules: window (w, h), mounting post spacing (x, y), post height
 DISPLAYS = {
-    # ESP32-2432S028 "Cheap Yellow Display", 86 x 50 board. VERIFY hole spacing on yours.
-    "cyd28": {"window": (58.6, 44.2), "posts": (78.0, 42.0), "post_h": 4.0},
+    # 2.8 inch "ESP32-32E" resistive display (LCDwiki E32R28T-1 size drawing): 86 x 50
+    # board, 78 x 42 hole centres, 57.6 x 43.2 active area, 4.0 mm of LCD above the PCB.
+    # The drawing does not label where the active area sits along the board, so it is
+    # assumed central: CHECK against your board before printing.
+    "cyd28": {"window": (58.6, 44.2), "posts": (78.0, 42.0), "post_h": 4.2},
     # 1.3 inch SH1106 OLED module. VERIFY: these boards vary between sellers.
     "oled13": {"window": (31.0, 16.5), "posts": (30.5, 28.5), "post_h": 2.5},
 }
@@ -557,11 +602,15 @@ def parts(p: Params) -> dict[str, cq.Workplane]:
         "fascia": fascia(p),
         "board_clip_esp": board_clip(p, "esp"),
         "board_clip_amp": board_clip(p, "amp"),
+        "axle_pin_left_front": axle_pin(p, -p.roller_y, "left"),
+        "axle_pin_left_back": axle_pin(p, p.roller_y, "left"),
+        "axle_pin_right_front": axle_pin(p, -p.roller_y, "right"),
+        "axle_pin_right_back": axle_pin(p, p.roller_y, "right"),
     }
 
 
 def ghosts(p: Params) -> dict[str, cq.Workplane]:
-    return {"spool": ghost_spool(p), "filament": ghost_filament(p), "load_cell": ghost_cell(p), "boards": ghost_boards(p)}
+    return {"spool": ghost_spool(p), "filament": ghost_filament(p), "load_cell": ghost_cell(p), "boards": ghost_boards(p), "bearings": ghost_bearings(p)}
 
 
 def main() -> None:

@@ -78,7 +78,8 @@ test('creates a spool from a decoded Bambu Lab tag', async () => {
     suggestions: {
       material: 'PLA',
       subtype: 'Basic',
-      color: 'white',
+      color: 'Jade White',
+      color_source: 'bambu_variant',
       manufacturer: 'Bambu Lab',
       weight_start: 1000,
     },
@@ -123,7 +124,8 @@ test('creates a spool from a decoded Bambu Lab tag', async () => {
   expect(screen.getByLabelText('Material')).toHaveValue('PLA');
   expect(screen.getByLabelText('Subtype')).toHaveValue('Basic');
   expect(screen.getByLabelText('Spool type')).toHaveValue('4');
-  fireEvent.change(screen.getByLabelText('Colour name'), { target: { value: 'Jade White' } });
+  expect(screen.getByLabelText('Colour name')).toHaveValue('Jade White');
+  expect(within(dialog).getByText('Colour name looked up from Bambu code A00-W1.')).toBeInTheDocument();
   fireEvent.click(within(dialog).getByRole('button', { name: 'Create spool' }));
 
   await waitFor(() => expect(screen.getByText('Spool created and tag linked.')).toBeInTheDocument());

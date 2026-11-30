@@ -85,7 +85,8 @@ def test_unknown_bambu_tag_is_recorded_with_decoded_metadata(
     assert orphans[0]["suggestions"] == {
         "material": "PLA",
         "subtype": "Basic",
-        "color": "white",
+        "color": "Jade White",
+        "color_source": "bambu_variant",
         "weight_start": 1000,
         "manufacturer": "Bambu Lab",
     }

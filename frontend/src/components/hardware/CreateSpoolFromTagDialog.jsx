@@ -126,7 +126,11 @@ export default function CreateSpoolFromTagDialog({
         <p className="tag-dialog-intro">
           <TagSummary orphan={orphan} />
         </p>
-        {meta.color_hex && (
+        {suggestions.color_source === 'bambu_variant' ? (
+          <p className="tag-dialog-hint">
+            Colour name looked up from Bambu code {meta.variant_id}.
+          </p>
+        ) : meta.color_hex && (
           <p className="tag-dialog-hint">
             The tag stores colour {meta.color_hex}, not a name. Check the suggested name
             {meta.variant_id ? ` (Bambu code ${meta.variant_id})` : ''}.

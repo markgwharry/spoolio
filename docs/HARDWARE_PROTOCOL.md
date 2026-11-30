@@ -137,6 +137,12 @@ Two optional fields may be added:
 `format` (lowercase letters, digits, `_` or `-`) is required for the object to
 be kept; every other field is optional.
 
+For `bambu` tags, `variant_id` is looked up in a table of Bambu Lab product
+colours (`bambu_colors.py`), so the suggested colour is the name on the box
+("Jade White"). A code that is missing from the table, or that has been seen
+on more than one colour, falls back to the nearest basic colour for
+`color_hex`.
+
 ### Progress events (optional)
 
 ```http

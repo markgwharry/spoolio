@@ -51,7 +51,7 @@ class Params:
     console_top_y: float = -79.5
     console_h: float = 48.0
     display: str = "cyd28"          # "cyd28" or "oled13"
-    fascia_w: float = 96.0
+    fascia_w: float = 104.0
     fascia_l: float = 56.0
     fascia_t: float = 2.4
 
@@ -76,7 +76,8 @@ class Params:
     # --- bookend ----------------------------------------------------------
     cheek_t: float = 10.0
     cheek_foot: float = 60.0        # half width at the platform
-    cheek_head_r: float = 34.0
+    cheek_head_r: float = 38.0
+    cover_r: float = 33.0           # round reader cover
 
     # ---- derived ----------------------------------------------------------
     @property
@@ -223,12 +224,24 @@ def base(p: Params) -> cq.Workplane:
     inner = _footprint(p, w, top).intersect(_yz_prism(inner_profile, p.body_w))
     body = outer.cut(inner)
 
-    # fascia opening with a rebate the fascia plate drops into
+    # fascia opening with a rebate the fascia plate drops into, on a thickened ledge
     mid = length / 2
+    frame = cq.Workplane("XY").box(p.fascia_w + 6, p.fascia_l + 6, 4.0)
+    body = body.union(_on_slope(p, frame, mid, -p.wall - 1.5).intersect(outer))
     rebate = cq.Workplane("XY").box(p.fascia_w + 0.4, p.fascia_l + 0.4, p.fascia_t * 2)
     body = body.cut(_on_slope(p, rebate, mid, 0))
     opening = cq.Workplane("XY").box(p.fascia_w - 6, p.fascia_l - 6, 20)
     body = body.cut(_on_slope(p, opening, mid, 0))
+    for sx in (-1, 1):  # one M3 self-tapping screw each side of the display
+        x = sx * (p.fascia_w / 2 - 4.5)
+        boss = cq.Workplane("XY").center(x, 0).circle(3.5).extrude(-6.0)
+        pilot = cq.Workplane("XY").center(x, 0).circle(1.25).extrude(-8.0)
+        body = body.union(_on_slope(p, boss, mid, -p.fascia_t)).cut(_on_slope(p, pilot, mid, 0.5))
+
+    # recesses for four stick-on feet
+    for x in (-p.body_w / 2 + 16, p.body_w / 2 - 16):
+        for y in (p.console_front + 16, p.tub_back - 16):
+            body = body.cut(cq.Workplane("XY").center(x, y).circle(5.2).extrude(1.2))
 
     # solid pedestal under the fixed end of the load cell, bolted from below
     fixed, _ = _cell_holes(p)
@@ -262,6 +275,20 @@ def platform(p: Params) -> cq.Workplane:
         plate = plate.faces(">Z").edges().fillet(1.2)
     except Exception:  # cosmetic only
         pass
+
+    # dust lip hanging inside the base walls
+    lip_w = p.body_w - 16
+    lip_l = (p.tub_back - 8) - (p.tub_front + 5)
+    lip_c = ((p.tub_back - 8) + (p.tub_front + 5)) / 2
+    lip = (
+        cq.Workplane("XY").workplane(offset=p.plate_z0 - 6).center(0, lip_c)
+        .rect(lip_w, lip_l).extrude(6.01).edges("|Z").fillet(5)
+        .cut(
+            cq.Workplane("XY").workplane(offset=p.plate_z0 - 7).center(0, lip_c)
+            .rect(lip_w - 4, lip_l - 4).extrude(8).edges("|Z").fillet(3)
+        )
+    )
+    plate = plate.union(lip)
 
     # solid spacer down onto the live end of the load cell, bolted from above
     _, live = _cell_holes(p)
@@ -306,7 +333,7 @@ def platform(p: Params) -> cq.Workplane:
     # bookend fixing: two M3 screws up through the plate, and a wire hole
     for y in (-p.cheek_foot + 14, p.cheek_foot - 14):
         plate = plate.cut(_cbore_z(p.cheek_x0 + p.cheek_t / 2, y, p.plate_z0, 3.0, 6.0, 2.0, 30, up=True))
-    wire = cq.Workplane("XY").box(5.0, 10, 30).translate((p.cheek_x0 + 3.5, 0, p.plate_z0))
+    wire = cq.Workplane("XY").box(3.5, 10, 30).translate((p.cheek_x0 + 5.25, 0, p.plate_z0))
     plate = plate.cut(wire)
     return plate
 
@@ -333,14 +360,17 @@ def bookend(p: Params) -> cq.Workplane:
     pocket = cq.Workplane("XY").box(depth, p.reader_w, p.reader_h).translate(
         (p.cheek_x0 + depth / 2 - 0.01, 0, p.reader_z)
     )
-    cover_rebate = cq.Workplane("XY").box(1.6, p.reader_w + 5, p.reader_h + 5).translate(
-        (p.cheek_x0 + 0.8 - 0.01, 0, p.reader_z)
+    cover_rebate = (
+        cq.Workplane("YZ").workplane(offset=p.cheek_x0 - 0.01).center(0, p.reader_z).circle(p.cover_r + 0.2).extrude(1.6)
     )
     # wire channel down to the platform, under the same cover
     ch_h = p.reader_z - z0
-    channel = cq.Workplane("XY").box(5.0, 10, ch_h).translate((p.cheek_x0 + 2.5 - 0.01, 0, z0 + ch_h / 2))
+    channel = cq.Workplane("XY").box(7.0, 10, ch_h).translate((p.cheek_x0 + 3.5 - 0.01, 0, z0 + ch_h / 2))
     ch_rebate = cq.Workplane("XY").box(1.6, 15, ch_h).translate((p.cheek_x0 + 0.8 - 0.01, 0, z0 + ch_h / 2))
     body = body.cut(pocket).cut(cover_rebate).cut(channel).cut(ch_rebate)
+    for y in _cover_screws(p):  # M2.5 self-tapping screws
+        pilot = cq.Workplane("YZ").workplane(offset=p.cheek_x0).center(y, p.reader_z).circle(1.0).extrude(7.5)
+        body = body.cut(pilot)
 
     # target ring on the spool side: where a tag should pass
     ring = (
@@ -371,12 +401,21 @@ def bookend(p: Params) -> cq.Workplane:
     return body
 
 
+def _cover_screws(p: Params):
+    y = (p.reader_w / 2 + p.cover_r) / 2
+    return (-y, y)
+
+
 def reader_cover(p: Params) -> cq.Workplane:
     z0 = p.plate_z1
     ch_h = p.reader_z - z0
-    head = cq.Workplane("XY").box(1.5, p.reader_w + 4.6, p.reader_h + 4.6).translate((p.cheek_x0 + 0.75, 0, p.reader_z))
+    head = cq.Workplane("YZ").workplane(offset=p.cheek_x0).center(0, p.reader_z).circle(p.cover_r).extrude(1.5)
     spine = cq.Workplane("XY").box(1.5, 14.6, ch_h).translate((p.cheek_x0 + 0.75, 0, z0 + ch_h / 2))
-    return head.union(spine)
+    cover = head.union(spine)
+    for y in _cover_screws(p):
+        hole = cq.Workplane("YZ").workplane(offset=p.cheek_x0 - 1).center(y, p.reader_z).circle(1.45).extrude(4)
+        cover = cover.cut(hole)
+    return cover
 
 
 def roller(p: Params, y: float) -> cq.Workplane:
@@ -415,6 +454,9 @@ def fascia(p: Params) -> cq.Workplane:
                 .extrude(spec["post_h"] + 0.01)
             )
             plate = plate.union(post)
+    for sx in (-1, 1):
+        hole = cq.Workplane("XY").center(sx * (p.fascia_w / 2 - 4.5), 0).circle(1.7).extrude(10, both=True)
+        plate = plate.cut(hole)
     _, _, _, length, _ = p.slope
     return _on_slope(p, plate, length / 2, -p.fascia_t / 2)
 

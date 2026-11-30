@@ -46,9 +46,17 @@ All dimensions are parameters in `Params` at the top of `scale.py`.
 | `cell_*` | 80 x 12.7 x 12.7 mm, M5 and M4 | Your load cell's size, hole positions and threads. |
 | `DISPLAYS` | see `scale.py` | Mounting hole spacing of your display board. |
 
+## Fixings
+
+- Load cell: two M5 bolts up through the base, two M4 bolts down through the platform.
+- Bookend: two M3 screws up through the platform.
+- Fascia: two M3 self-tapping screws, one each side of the display.
+- Reader cover: two M2.5 self-tapping screws.
+- Four 10 mm stick-on feet in the recesses under the base.
+
 ## Still to do
 
-- Fixings for the fascia and the reader cover.
-- Mounts for the controller and the load cell amplifier inside the base.
-- A dust lip under the platform edge, feet, and cable strain relief.
+- Mounts for the controller and the load cell amplifier inside the base, once the
+  boards are chosen.
+- Cable strain relief at the USB slot.
 - Print orientation notes and a test print of the roller fit.
